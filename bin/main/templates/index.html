@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>공공시설 통합 관리 시스템</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        .navbar-brand { font-weight: 700; }
+        .hero { background: linear-gradient(135deg, #1F4E79, #2E75B6); color: white; padding: 80px 0; }
+        .facility-card:hover { transform: translateY(-4px); transition: 0.2s; box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+        .badge-type { background-color: #2E75B6; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark" style="background:#1F4E79;">
+    <div class="container">
+        <a class="navbar-brand" th:href="@{/}">🏛 공공시설 통합 관리 시스템</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navMenu">
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item"><a class="nav-link" th:href="@{/facilities}">시설 목록</a></li>
+                <li class="nav-item" sec:authorize="!isAuthenticated()"><a class="nav-link" th:href="@{/login}">로그인</a></li>
+                <li class="nav-item" sec:authorize="!isAuthenticated()"><a class="nav-link" th:href="@{/signup}">회원가입</a></li>
+                <li class="nav-item" sec:authorize="isAuthenticated()"><a class="nav-link" th:href="@{/my-reservations}">내 예약</a></li>
+                <li class="nav-item" sec:authorize="hasRole('ADMIN')"><a class="nav-link" th:href="@{/admin}">관리자</a></li>
+                <li class="nav-item" sec:authorize="isAuthenticated()"><a class="nav-link" th:href="@{/logout}">로그아웃</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<section class="hero text-center">
+    <div class="container">
+        <h1 class="display-5 fw-bold mb-3">공공시설을 한 곳에서 예약하세요</h1>
+        <p class="lead mb-4">도서관, 체육관 등 공공시설 정보를 통합 관리합니다</p>
+        <a th:href="@{/facilities}" class="btn btn-light btn-lg px-5">시설 검색하기</a>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <h4 class="fw-bold mb-4">🏆 인기 시설 TOP 5</h4>
+        <div class="row g-4">
+            <div class="col-md-4" th:each="facility : ${popularFacilities}">
+                <div class="card h-100 facility-card border-0 shadow-sm">
+                    <div class="card-body">
+                        <span class="badge badge-type mb-2" th:text="${facility.type}">종류</span>
+                        <h5 class="card-title fw-bold" th:text="${facility.name}">시설명</h5>
+                        <p class="card-text text-muted small" th:text="${facility.address}">주소</p>
+                        <p class="card-text small">수용인원: <strong th:text="${facility.capacity}">0</strong>명</p>
+                    </div>
+                    <div class="card-footer bg-white border-0 pb-3">
+                        <a th:href="@{/facilities/{id}(id=${facility.id})}" class="btn btn-primary w-100" style="background:#1F4E79; border:none;">예약하기</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<footer class="bg-dark text-white text-center py-3 mt-5">
+    <small>© 2024 공공시설 통합 관리 시스템</small>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>로그인 - 공공시설 통합 관리 시스템</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        body { background: #f0f4f8; }
+        .login-card { max-width: 420px; margin: 80px auto; }
+        .card { border: none; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); }
+        .card-header { background: #1F4E79; color: white; border-radius: 16px 16px 0 0 !important; text-align: center; padding: 24px; }
+        .btn-login { background: #1F4E79; border: none; }
+        .btn-login:hover { background: #163d60; }
+    </style>
+</head>
+<body>
+<div class="login-card">
+    <div class="card">
+        <div class="card-header">
+            <h4 class="mb-0 fw-bold">🏛 로그인</h4>
+            <small class="opacity-75">공공시설 통합 관리 시스템</small>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-danger" th:if="${param.error}">
+                아이디 또는 비밀번호가 틀렸습니다.
+            </div>
+            <div class="alert alert-success" th:if="${param.logout}">
+                로그아웃 되었습니다.
+            </div>
+            <form th:action="@{/api/auth/login}" method="post">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">아이디</label>
+                    <input type="text" name="username" class="form-control form-control-lg" placeholder="아이디 입력" required>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">비밀번호</label>
+                    <input type="password" name="password" class="form-control form-control-lg" placeholder="비밀번호 입력" required>
+                </div>
+                <button type="submit" class="btn btn-login btn-primary w-100 btn-lg">로그인</button>
+            </form>
+        </div>
+        <div class="card-footer bg-white text-center border-0 pb-4">
+            <small>계정이 없으신가요? <a th:href="@{/signup}" style="color:#1F4E79;">회원가입</a></small>
+            <span class="mx-2 text-muted">|</span>
+            <small><a th:href="@{/}" style="color:#1F4E79;">메인으로</a></small>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

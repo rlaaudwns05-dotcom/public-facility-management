@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>회원가입 - 공공시설 통합 관리 시스템</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        body { background: #f0f4f8; }
+        .signup-card { max-width: 480px; margin: 60px auto; }
+        .card { border: none; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); }
+        .card-header { background: #1F4E79; color: white; border-radius: 16px 16px 0 0 !important; text-align: center; padding: 24px; }
+        .btn-signup { background: #1F4E79; border: none; }
+        .btn-signup:hover { background: #163d60; }
+        .valid-feedback, .invalid-feedback { display: block; font-size: 12px; }
+    </style>
+</head>
+<body>
+<div class="signup-card">
+    <div class="card">
+        <div class="card-header">
+            <h4 class="mb-0 fw-bold">🏛 회원가입</h4>
+            <small class="opacity-75">공공시설 통합 관리 시스템</small>
+        </div>
+        <div class="card-body p-4">
+            <form id="signupForm">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">아이디 <span class="text-danger">*</span></label>
+                    <input type="text" id="username" class="form-control" placeholder="4-20자 입력" required>
+                    <div id="usernameMsg" class="mt-1" style="font-size:12px;"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">비밀번호 <span class="text-danger">*</span></label>
+                    <input type="password" id="password" class="form-control" placeholder="8자 이상 입력" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">이메일 <span class="text-danger">*</span></label>
+                    <input type="email" id="email" class="form-control" placeholder="이메일 입력" required>
+                    <div id="emailMsg" class="mt-1" style="font-size:12px;"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">이름 <span class="text-danger">*</span></label>
+                    <input type="text" id="name" class="form-control" placeholder="실명 입력" required>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">전화번호</label>
+                    <input type="text" id="phone" class="form-control" placeholder="010-0000-0000">
+                </div>
+                <button type="submit" class="btn btn-signup btn-primary w-100 btn-lg">회원가입</button>
+            </form>
+        </div>
+        <div class="card-footer bg-white text-center border-0 pb-4">
+            <small>이미 계정이 있으신가요? <a th:href="@{/login}" style="color:#1F4E79;">로그인</a></small>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    document.getElementById('username').addEventListener('blur', async function() {
+        const res = await fetch('/api/auth/check-username?username=' + this.value);
+        const data = await res.json();
+        const msg = document.getElementById('usernameMsg');
+        msg.innerHTML = data.available
+            ? '<span class="text-success">✔ 사용 가능한 아이디입니다.</span>'
+            : '<span class="text-danger">✘ 이미 사용 중인 아이디입니다.</span>';
+    });
+
+    document.getElementById('email').addEventListener('blur', async function() {
+        const res = await fetch('/api/auth/check-email?email=' + this.value);
+        const data = await res.json();
+        const msg = document.getElementById('emailMsg');
+        msg.innerHTML = data.available
+            ? '<span class="text-success">✔ 사용 가능한 이메일입니다.</span>'
+            : '<span class="text-danger">✘ 이미 사용 중인 이메일입니다.</span>';
+    });
+
+    document.getElementById('signupForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const data = {
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+            email: document.getElementById('email').value,
+            name: document.getElementById('name').value,
+            phone: document.getElementById('phone').value
+        };
+        const res = await fetch('/api/auth/signup', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        if (res.ok) {
+            alert('회원가입이 완료되었습니다. 로그인해주세요.');
+            window.location.href = '/login';
+        } else {
+            const err = await res.json();
+            alert(err.error || '회원가입에 실패했습니다.');
+        }
+    });
+</script>
+</body>
+</html>

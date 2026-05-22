@@ -1,0 +1,34 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/facility_db?useSSL=false&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: root           # 본인의 MySQL 사용자명으로 변경
+    password: Kim104198@  # 본인의 MySQL 비밀번호로 변경
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update       # 처음 실행 시 테이블 자동 생성, 이후 변경사항 반영
+    show-sql: true           # 실행되는 SQL 콘솔에 출력 (개발 시 유용)
+    properties:
+      hibernate:
+        format_sql: true     # SQL 보기 좋게 출력
+        dialect: org.hibernate.dialect.MySQL8Dialect
+
+  thymeleaf:
+    cache: false             # 개발 중 템플릿 캐시 끄기 (변경사항 바로 반영)
+    encoding: UTF-8
+
+server:
+  port: 8080
+
+# 공공데이터 포털 API 키 설정
+# data.go.kr에서 발급받은 디코딩키를 아래에 입력
+public:
+  api:
+    key: YOUR_API_KEY_HERE   # 발급받은 디코딩키로 변경
+
+# 로깅 설정
+logging:
+  level:
+    com.facility: DEBUG      # 우리 코드 로그는 DEBUG 레벨로 상세히
+    org.springframework.security: INFO
