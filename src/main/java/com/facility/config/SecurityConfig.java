@@ -39,6 +39,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
+            .csrf(csrf -> csrf.disable())
             // URL별 접근 권한 설정
             .authorizeHttpRequests(auth -> auth
                 // 누구나 접근 가능 (로그인 불필요)

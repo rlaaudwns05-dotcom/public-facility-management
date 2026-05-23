@@ -19,13 +19,13 @@ spring:
     encoding: UTF-8
 
 server:
-  port: 8080
+  port: 8081
 
 # 공공데이터 포털 API 키 설정
 # data.go.kr에서 발급받은 디코딩키를 아래에 입력
 public:
   api:
-    key: YOUR_API_KEY_HERE   # 발급받은 디코딩키로 변경
+    key: d8a095adb34550505ca3458404ff15a10f90ffd0976b0515bae18a1eec92f90e  # 발급받은 디코딩키로 변경
 
 # 로깅 설정
 logging:

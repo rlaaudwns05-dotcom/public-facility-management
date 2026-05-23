@@ -18,7 +18,7 @@ public class FacilityApplication {
         SpringApplication.run(FacilityApplication.class, args);
         System.out.println("===================================");
         System.out.println(" 공공시설 통합 관리 시스템 시작!");
-        System.out.println(" http://localhost:8080 접속");
+        System.out.println(" http://localhost:8081 접속");
         System.out.println("===================================");
     }
 }
