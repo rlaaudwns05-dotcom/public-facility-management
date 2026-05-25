@@ -1,24 +1,34 @@
 package com.facility.service;
 
+import com.facility.domain.Facility;
 import com.facility.domain.PublicData;
+import com.facility.repository.FacilityRepository;
 import com.facility.repository.PublicDataRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * 공공데이터 수집 서비스
  *
- * data.go.kr에서 API 키로 데이터를 가져와서 DB에 저장하는 핵심 로직
- * 스케줄러(DataCollectionScheduler)에서 이 메서드들을 주기적으로 호출함
+ * [도서관] data4library.kr API 호출 방식 (실시간 수집)
+ * [체육시설] 충청북도 공공체육시설 현황 CSV 파일 파싱 방식
+ *   - 출처: 공공데이터포털 (충청북도_공공체육시설_현황)
+ *   - 전환 사유: 국민체육진흥공단 오픈API 명세 불명확 및 엔드포인트 오류
+ *   - API 정상화 시 collectSportsData()만 교체하면 되도록 구조 유지
  */
 @Slf4j
 @Service
@@ -26,45 +36,34 @@ import java.util.List;
 public class PublicDataService {
 
     private final PublicDataRepository publicDataRepository;
+    private final FacilityRepository facilityRepository;
 
-    // WebClient: Spring에서 HTTP 요청을 보내는 도구
-    // data.go.kr API 서버에 GET 요청을 보낼 때 사용
     private final WebClient webClient = WebClient.create();
 
-    // application.yml에 설정한 API 키를 자동으로 주입
     @Value("${public.api.key}")
     private String apiKey;
 
     // =============================================
-    // 1. 도서관 데이터 수집
+    // 1. 도서관 데이터 수집 (API 방식 - 변경 없음)
     // =============================================
 
-    /**
-     * data.go.kr 도서관 API 호출 → JSON 응답 → DB 저장
-     */
     @Transactional
     public void collectLibraryData() {
         log.info("도서관 데이터 수집 시작");
         try {
-            // API URL 조합 (디코딩키 + 파라미터)
             String url = "http://data4library.kr/api/libSrch"
-                    + "?authKey=" + apiKey    // 발급받은 디코딩키
+                    + "?authKey=" + apiKey
                     + "&pageNo=1"
                     + "&pageSize=100"
                     + "&format=json";
 
-            // WebClient로 GET 요청 → 응답을 문자열로 받기
-            // .block(): 비동기 요청이지만 응답 올 때까지 기다림
             String response = webClient.get()
                     .uri(url)
                     .retrieve()
                     .bodyToMono(String.class)
                     .block();
 
-            // 원본 JSON을 먼저 DB에 저장 (파싱 실패해도 데이터 보존)
             saveRawData("LIBRARY", response);
-
-            // JSON 파싱해서 각 도서관 정보 추출 후 저장
             parseLibraryData(response);
 
             log.info("도서관 데이터 수집 완료");
@@ -74,65 +73,131 @@ public class PublicDataService {
     }
 
     // =============================================
-    // 2. 체육시설 데이터 수집
+    // 2. 체육시설 데이터 수집 (CSV 파일 파싱 방식)
     // =============================================
 
     /**
-     * data.go.kr 공공체육시설 API 호출 → JSON 응답 → DB 저장
+     * 충청북도 공공체육시설 현황 CSV 파일을 읽어서
+     * PublicData(원본) + Facility(시설) 테이블에 동시 저장
+     *
+     * CSV 컬럼: 시설명, 소재지, 소재지도로명주소, 소재지지번주소,
+     *           면적(제곱미터), 규격, 수용인원(명), 준공년도, 관리기관, 전화번호
+     *
+     * 파일 위치: src/main/resources/data/sports_facilities.csv
      */
     @Transactional
     public void collectSportsData() {
-        log.info("체육시설 데이터 수집 시작");
+        log.info("체육시설 데이터 수집 시작 (CSV 파싱 방식)");
         try {
-            String url = "https://apis.data.go.kr/B551014/SRVC_OUTDOR_SPRTS_FCLTY_INFO/getUdtrSrvcSportsFcltyInfo"
-                    + "?serviceKey=" + apiKey
-                    + "&pageNo=1"
-                    + "&numOfRows=100"
-                    + "&type=json";
+            ClassPathResource resource = new ClassPathResource("data/sports_facilities.csv");
+            InputStream inputStream = resource.getInputStream();
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(inputStream, Charset.forName("EUC-KR")));
 
-            String response = webClient.get()
-                    .uri(url)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            String headerLine = reader.readLine(); // 헤더 스킵
+            if (headerLine == null) {
+                log.warn("CSV 파일이 비어있습니다.");
+                return;
+            }
 
-            saveRawData("SPORTS", response);
-            parseSportsData(response);
+            String line;
+            int successCount = 0;
+            int skipCount = 0;
 
-            log.info("체육시설 데이터 수집 완료");
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) continue;
+
+                try {
+                    String[] cols = line.split(",", -1);
+                    if (cols.length < 10) { skipCount++; continue; }
+
+                    String facilityName = cols[0].trim();
+                    String region       = cols[1].trim();
+                    String roadAddress  = cols[2].trim();
+                    String jibunAddress = cols[3].trim();
+                    String capacityStr  = cols[6].trim();
+                    String contact      = cols[9].trim();
+
+                    if (facilityName.isEmpty()) { skipCount++; continue; }
+
+                    // 주소: 도로명 우선, 없으면 지번, 없으면 시군명으로 대체
+                    String address = !roadAddress.isEmpty() ? roadAddress
+                                   : !jibunAddress.isEmpty() ? jibunAddress
+                                   : "충청북도 " + region;
+
+                    // 수용인원 파싱
+                    Integer capacity = null;
+                    try {
+                        if (!capacityStr.isEmpty()) {
+                            capacity = (int) Double.parseDouble(capacityStr);
+                        }
+                    } catch (NumberFormatException ignored) {}
+
+                    // PublicData 원본 저장
+                    PublicData publicData = PublicData.builder()
+                            .dataType("SPORTS")
+                            .facilityName(facilityName)
+                            .address(address)
+                            .contact(contact.isEmpty() ? null : contact)
+                            .rawData(line)
+                            .parsed(true)
+                            .collectedAt(LocalDateTime.now())
+                            .build();
+                    PublicData savedPublicData = publicDataRepository.save(publicData);
+
+                    // Facility 테이블 저장 (중복 방지)
+                    boolean exists = facilityRepository
+                            .searchWithFilters(null, null, facilityName,
+                                    org.springframework.data.domain.PageRequest.of(0, 1))
+                            .hasContent();
+
+                    if (!exists) {
+                        Facility facility = Facility.builder()
+                                .name(facilityName)
+                                .type("SPORTS_CENTER")
+                                .address(address)
+                                .capacity(capacity)
+                                .contact(contact.isEmpty() ? null : contact)
+                                .status("AVAILABLE")
+                                .publicDataId(savedPublicData.getId())
+                                .build();
+                        facilityRepository.save(facility);
+                    }
+
+                    successCount++;
+                } catch (Exception e) {
+                    log.warn("행 파싱 실패: {}", e.getMessage());
+                    skipCount++;
+                }
+            }
+
+            reader.close();
+            log.info("체육시설 데이터 수집 완료 - 성공: {}건, 스킵: {}건", successCount, skipCount);
+
         } catch (Exception e) {
             log.error("체육시설 데이터 수집 실패: {}", e.getMessage());
         }
     }
 
     // =============================================
-    // 3. 원본 JSON 저장 (파싱 전 보관용)
+    // 3. 원본 JSON 저장 (도서관용)
     // =============================================
 
-    /**
-     * API 응답 원본 JSON을 DB에 먼저 저장
-     * 파싱 실패해도 원본이 남아있어 나중에 재처리 가능
-     */
     private void saveRawData(String dataType, String rawJson) {
         PublicData rawData = PublicData.builder()
                 .dataType(dataType)
                 .rawData(rawJson)
-                .parsed(false)              // 아직 파싱 안 됨
+                .parsed(false)
                 .collectedAt(LocalDateTime.now())
                 .build();
-
         publicDataRepository.save(rawData);
         log.info("원본 데이터 저장 완료 - 타입: {}", dataType);
     }
 
     // =============================================
-    // 4. 도서관 JSON 파싱
+    // 4. 도서관 JSON 파싱 (변경 없음)
     // =============================================
 
-    /**
-     * 도서관 API 응답 JSON 파싱
-     * JSON 구조: response → libs → lib[] → {libName, address, tel}
-     */
     private void parseLibraryData(String jsonStr) {
         try {
             JSONObject root = new JSONObject(jsonStr);
@@ -144,9 +209,9 @@ public class PublicDataService {
 
                 PublicData data = PublicData.builder()
                         .dataType("LIBRARY")
-                        .facilityName(getJsonString(lib, "libName"))  // 도서관명
-                        .address(getJsonString(lib, "address"))        // 주소
-                        .contact(getJsonString(lib, "tel"))            // 전화번호
+                        .facilityName(getJsonString(lib, "libName"))
+                        .address(getJsonString(lib, "address"))
+                        .contact(getJsonString(lib, "tel"))
                         .rawData(lib.toString())
                         .parsed(true)
                         .collectedAt(LocalDateTime.now())
@@ -154,7 +219,6 @@ public class PublicDataService {
 
                 publicDataRepository.save(data);
             }
-
             log.info("도서관 {}개 파싱 완료", libs.length());
         } catch (Exception e) {
             log.error("도서관 데이터 파싱 실패: {}", e.getMessage());
@@ -162,51 +226,9 @@ public class PublicDataService {
     }
 
     // =============================================
-    // 5. 체육시설 JSON 파싱
+    // 5. 파싱 실패 데이터 재처리
     // =============================================
 
-    /**
-     * 체육시설 API 응답 JSON 파싱
-     * JSON 구조: response → body → items → item[] → {fcltyNm, roadAddr, telNo}
-     */
-    private void parseSportsData(String jsonStr) {
-        try {
-            JSONObject root = new JSONObject(jsonStr);
-            JSONArray items = root
-                    .getJSONObject("response")
-                    .getJSONObject("body")
-                    .getJSONObject("items")
-                    .getJSONArray("item");
-
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.getJSONObject(i);
-
-                PublicData data = PublicData.builder()
-                        .dataType("SPORTS")
-                        .facilityName(getJsonString(item, "fcltyNm"))  // 시설명
-                        .address(getJsonString(item, "roadAddr"))       // 도로명주소
-                        .contact(getJsonString(item, "telNo"))          // 전화번호
-                        .rawData(item.toString())
-                        .parsed(true)
-                        .collectedAt(LocalDateTime.now())
-                        .build();
-
-                publicDataRepository.save(data);
-            }
-
-            log.info("체육시설 {}개 파싱 완료", items.length());
-        } catch (Exception e) {
-            log.error("체육시설 데이터 파싱 실패: {}", e.getMessage());
-        }
-    }
-
-    // =============================================
-    // 6. 파싱 실패 데이터 재처리
-    // =============================================
-
-    /**
-     * 파싱 실패한 데이터를 다시 처리 (스케줄러에서 매일 새벽 3시 호출)
-     */
     @Transactional
     public void retryFailedData() {
         List<PublicData> failedList = publicDataRepository.findByParsedFalse();
@@ -216,8 +238,6 @@ public class PublicDataService {
             try {
                 if ("LIBRARY".equals(data.getDataType())) {
                     parseLibraryData(data.getRawData());
-                } else if ("SPORTS".equals(data.getDataType())) {
-                    parseSportsData(data.getRawData());
                 }
                 data.markAsParsed();
                 publicDataRepository.save(data);
@@ -230,13 +250,9 @@ public class PublicDataService {
     }
 
     // =============================================
-    // 7. JSON 안전하게 값 꺼내기 (null 방지)
+    // 6. JSON 안전하게 값 꺼내기
     // =============================================
 
-    /**
-     * JSON 객체에서 특정 키의 값을 안전하게 꺼냄
-     * 키가 없거나 null이면 null 반환 (NullPointerException 방지)
-     */
     private String getJsonString(JSONObject obj, String key) {
         try {
             if (obj.has(key) && !obj.isNull(key)) {
@@ -248,3 +264,4 @@ public class PublicDataService {
         return null;
     }
 }
+
